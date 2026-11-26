@@ -572,7 +572,7 @@ Die Schrittnummern beziehen sich auf Abschnitt 7.
 | 4 | Rule-Based Agent (nur auf Basis der 11 Merkmale) | ✅ erledigt |
 | 5 | Q-Learning (Q-Table, ε-greedy, Speichern/Laden, Live-Modus in der Oberfläche) | ✅ erledigt |
 | 6 | Training analysieren und visualisieren | 🟡 begonnen: CSV-Export, regelmäßige Auswertung, Lernkurven-Diagramm. Offen: Hyperparameter und Seed je Experiment protokollieren, mehrere Seeds automatisch vergleichen, besten Stand sichern |
-| 7 | Eigenes neuronales Netz und Imitation Learning | 🟡 begonnen: einzelnes Neuron (`nn.Neuron`) mit Sigmoid, Loss, Gradient per Kettenregel, Gradientenabstieg und Gradient-Check; lernt AND/OR, scheitert an XOR (`NeuronDemo`). Offen: Netz mit versteckter Schicht + Backpropagation (XOR), dann Imitation des Rule-Based Agents |
+| 7 | Eigenes neuronales Netz und Imitation Learning | 🟡 begonnen: einzelnes Neuron (`nn.Neuron`) mit Sigmoid, Loss, Gradient per Kettenregel, Gradientenabstieg und Gradient-Check; lernt AND/OR, scheitert an XOR (`NeuronDemo`). Netz mit versteckter Schicht (`nn.TwoLayerNetwork`) + Backpropagation lernt XOR (`XorDemo`). Offen: allgemeines mehrschichtiges Netz, dann Imitation des Rule-Based Agents |
 | 8 | Deep Q-Network | offen |
 | 9 | Weitere Spiele | offen |
 | 10 | LLM-Agent (optional) | offen |
