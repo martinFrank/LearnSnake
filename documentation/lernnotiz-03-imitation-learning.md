@@ -36,7 +36,7 @@ food_up food_right food_down food_left
 Die gewählte Aktion bekommt das Target 1, die anderen 0 (**One-Hot**). Das Netz lernt für jede Aktion:
 „Würde der Lehrer das jetzt tun?“ Gespielt wird die Aktion mit der höchsten Ausgabe (**argmax**).
 
-Die Neuronen tragen sprechende Namen. Im gespeicherten Netz `models/snake-imitation.json` steht also
+Die Neuronen tragen sprechende Namen. Im gespeicherten Netz `models/snake-imitation-rule-based.json` steht also
 z.B. `food_left → h3` statt `x11 → h3`.
 
 ### Gemischte Reihenfolge
@@ -77,8 +77,9 @@ muss sie mit dem einfachsten Raten vergleichen.
 |---|---|---|---|
 | Random | 0.17 | 4 | 20.1 |
 | Rule-Based (Lehrer) | 18.08 | 46 | 144.6 |
-| **Neuronales Netz (Imitation)** | **18.08** | **46** | **144.6** |
+| **Neuronales Netz (lernt von Rule-Based)** | **18.08** | **46** | **144.6** |
 | Q-Learning | 20.78 | 47 | 172.1 |
+| Neuronales Netz (lernt von Q-Learning) | 20.80 | 48 | 172.0 |
 
 Das Netz spielt **exakt** wie sein Lehrer: In 14'262 Prüfzügen aus neuen Spielen wählt es kein einziges Mal
 eine andere Aktion. Damit erbt es auch seine Schwäche: Es schaut nur einen Schritt voraus und schließt sich
@@ -107,6 +108,41 @@ Schlange in Lagen, die der Lehrer nie vorgemacht hat, und dort ist das Netz erst
 Problem heißt **Distribution Shift**: Der Schüler sieht beim Spielen andere Situationen als beim Lernen.
 Hier tritt es nicht auf, weil das Netz am Ende in keiner Situation abweicht.
 
+## Zweiter Lehrer: der Q-Learning-Agent
+
+Jeder Agent kann Lehrer sein, denn der `RecordingAgent` ruft nur `chooseAction` auf. Also spielt nach dem
+Q-Learning-Training auch der Q-Learning-Agent vor, mit `setTraining(false)`: ohne Zufallszüge und ohne dabei
+weiterzulernen. Gleiche Einstellungen, gleiches Netz 11 → 16 → 3.
+
+| | Lehrer Rule-Based | Lehrer Q-Learning |
+|---|---|---|
+| Vorgemachte Züge (100 Episoden) | 14'921 | 16'847 |
+| Verschiedene Situationen | 244 | 236 |
+| Übereinstimmung nach 30 Epochen (Test) | 100.00 % | 99.59 % |
+| Abweichende Situationen (neue Spiele) | 0 | 15 |
+| Score Ø Lehrer | 18.08 | 20.78 |
+| **Score Ø Schüler** | **18.08** | **20.80** (max 48 statt 47) |
+
+**Der Q-Learning-Agent ist schwerer nachzumachen.** Das Netz bleibt bei 99.6 % hängen, obwohl es weniger
+verschiedene Situationen sind. Der Grund liegt darin, *wie* die beiden Lehrer entscheiden:
+
+- Der **Rule-Based Agent** folgt einer einfachen Regel („sicher, dann Richtung Essen, dann geradeaus“). So eine
+  Regel kann das Netz mit wenigen Gewichten nachbilden, und dann stimmt sie überall.
+- Der **Q-Learning-Agent** hat für jede Situation einen eigenen Tabelleneintrag gelernt. Wo eine Situation selten
+  vorkam oder egal ist, steht dort eine eher zufällige Entscheidung. Solche Ausnahmen passen in keine Regel.
+
+8 der 15 abweichenden Situationen sind „Gefahr: geradeaus links rechts“. Dort stirbt die Schlange in jedem Fall.
+Die Q-Werte aller drei Aktionen sind fast gleich schlecht, und welche minimal vorne liegt, ist Zufall. Das Netz
+kann diesen Zufall nicht nachlernen, muss es aber auch nicht.
+
+**Der Schüler spielt trotzdem so gut wie der Lehrer.** 20.80 gegenüber 20.78 ist im Rahmen der Schwankung
+gleich: Die Abweichungen liegen in Situationen, die selten sind oder sowieso tödlich enden. Das zeigt auch, dass
+die Übereinstimmung allein nicht reicht, um einen Schüler zu bewerten. Entscheidend ist, *wo* er abweicht.
+
+**Der Schüler ist besser als der Rule-Based Agent, aber nur, weil sein Lehrer es ist.** Wer gut werden will,
+braucht einen guten Lehrer. Um ohne Lehrer besser zu werden, muss das Netz selbst aus der Belohnung lernen
+(siehe „Nächster Schritt“).
+
 ## Begriffe
 
 | Begriff | Bedeutung |
@@ -129,8 +165,9 @@ Hier tritt es nicht auf, weil das Netz am Ende in keiner Situation abweicht.
 - `neuralnetwork/NetworkModel.java`: neu `trainEpoch(examples, learningRate, random)` (gemischt) und
   `layered(random, inputNames, outputNames, hiddenLayerSizes...)` mit eigenen Namen
 - `game/snake/SnakeEnvironment.java`: neu `OBSERVATION_NAMES` und `ACTION_NAMES`
-- `Main.java`: Imitation zwischen Rule-Based und Q-Learning, speichert `models/snake-imitation.json`
-- `ui/SnakeApp.java`: Auswahl „Neuronales Netz (Imitation)“ zum Zuschauen
+- `Main.java`: `imitate(teacherName, teacher)` für beliebige Lehrer; erst Rule-Based, nach dem Q-Learning-Training
+  der Q-Learning-Agent; speichert `models/snake-imitation-rule-based.json` und `models/snake-imitation-q-learning.json`
+- `ui/SnakeApp.java`: Auswahl „Neuronales Netz (lernt von Rule-Based)“ und „… (lernt von Q-Learning)“ zum Zuschauen
 - Test: `ImitationLearningTest`, u.a. `networkLearnsToPlayLikeTheTeacher`
 
 ## Zum Selbst-Ausprobieren
@@ -140,7 +177,7 @@ In `ImitationLearning.Settings.DEFAULT`:
 - `hiddenNeurons` auf 2 oder 4: Reicht ein kleines Netz für 244 Situationen?
 - `demonstrationEpisodes` auf 5: Lernt das Netz trotzdem alles? Was passiert in Situationen, die es nie
   gesehen hat?
-- In `models/snake-imitation.json` nachsehen: Welche Eingänge haben die größten Gewichte?
+- In `models/snake-imitation-rule-based.json` nachsehen: Welche Eingänge haben die größten Gewichte?
 
 ## Nächster Schritt
 

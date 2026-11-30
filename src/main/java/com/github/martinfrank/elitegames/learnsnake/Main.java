@@ -34,13 +34,15 @@ import java.util.Map;
  *     <li>Q-Learning trainieren, dabei regelmäßig ohne Zufall auswerten</li>
  *     <li>Q-Learning ohne Zufall und ohne Weiterlernen auswerten</li>
  *     <li>Die wichtigsten Zeilen der Q-Table zeigen und die Tabelle speichern</li>
+ *     <li>Ein zweites neuronales Netz lernt per Imitation, wie der Q-Learning Agent zu spielen</li>
  * </ol>
  * Alle Messwerte landen als CSV in {@link #RESULTS_DIR} – anzeigen mit {@code startChart.bat}.
  */
 public final class Main {
 
     public static final Path Q_TABLE_FILE = Path.of("models", "snake-qtable.csv");
-    public static final Path IMITATION_NETWORK_FILE = Path.of("models", "snake-imitation.json");
+    public static final Path IMITATION_OF_RULE_BASED_FILE = Path.of("models", "snake-imitation-rule-based.json");
+    public static final Path IMITATION_OF_Q_LEARNING_FILE = Path.of("models", "snake-imitation-q-learning.json");
     public static final Path RESULTS_DIR = Path.of("results");
 
     private static final int WIDTH = 10;
@@ -61,12 +63,10 @@ public final class Main {
         evaluate("Random Agent", "random", new RandomAgent(SnakeEnvironment.ACTION_COUNT, SEED));
         evaluate("Rule-Based Agent", "rule-based", new RuleBasedSnakeAgent());
 
-        NetworkModel imitation = imitateRuleBasedAgent();
-        evaluate("Neuronales Netz (Imitation des Rule-Based Agent)", "imitation", new NeuralNetworkAgent(imitation));
-        Files.createDirectories(IMITATION_NETWORK_FILE.getParent());
-        NetworkModelFile.save(imitation, IMITATION_NETWORK_FILE);
-        System.out.println("Netz gespeichert: " + IMITATION_NETWORK_FILE.toAbsolutePath());
-        System.out.println();
+        NetworkModel fromRuleBased = imitate("Rule-Based Agent", new RuleBasedSnakeAgent());
+        evaluate("Neuronales Netz (lernt vom Rule-Based Agent)", "imitation-rule-based",
+                new NeuralNetworkAgent(fromRuleBased));
+        save(fromRuleBased, IMITATION_OF_RULE_BASED_FILE);
 
         QLearningAgent qAgent = train();
         qAgent.setTraining(false);
@@ -75,16 +75,33 @@ public final class Main {
         printQTable(qAgent.table());
         qAgent.table().save(Q_TABLE_FILE);
         System.out.println("Q-Table gespeichert: " + Q_TABLE_FILE.toAbsolutePath());
+        System.out.println();
+
+        // Der trainierte Q-Learning-Agent als zweiter Lehrer. setTraining(false) von oben gilt weiter:
+        // Er spielt ohne Zufallszüge vor und lernt dabei nicht weiter.
+        NetworkModel fromQLearning = imitate("Q-Learning Agent", qAgent);
+        evaluate("Neuronales Netz (lernt vom Q-Learning Agent)", "imitation-q-learning",
+                new NeuralNetworkAgent(fromQLearning));
+        save(fromQLearning, IMITATION_OF_Q_LEARNING_FILE);
+
         System.out.println("Messwerte gespeichert: " + RESULTS_DIR.toAbsolutePath() + " (Diagramm: startChart.bat)");
     }
 
+    private static void save(NetworkModel network, Path file) throws IOException {
+        Files.createDirectories(file.getParent());
+        NetworkModelFile.save(network, file);
+        System.out.println("Netz gespeichert: " + file.toAbsolutePath());
+        System.out.println();
+    }
+
     /**
-     * Imitation Learning: Der Rule-Based Agent spielt vor, ein neuronales Netz lernt, dieselben Aktionen zu wählen.
+     * Imitation Learning: Der Lehrer spielt vor, ein neuronales Netz lernt, dieselben Aktionen zu wählen.
      * Danach werden die Situationen gezeigt, in denen das Netz noch anders entscheidet als sein Lehrer.
+     * Jeder {@link Agent} kann Lehrer sein. Ein lernender Agent sollte dabei nicht mehr weiterlernen.
      */
-    public static NetworkModel imitateRuleBasedAgent() {
-        System.out.printf("Imitation Learning auf %dx%d: %s%n", WIDTH, HEIGHT, ImitationLearning.Settings.DEFAULT);
-        Agent teacher = new RuleBasedSnakeAgent();
+    public static NetworkModel imitate(String teacherName, Agent teacher) {
+        System.out.printf("Imitation Learning auf %dx%d, Lehrer: %s, %s%n",
+                WIDTH, HEIGHT, teacherName, ImitationLearning.Settings.DEFAULT);
         NetworkModel network = ImitationLearning.imitate(teacher, seed -> new SnakeEnvironment(WIDTH, HEIGHT, seed),
                 SnakeEnvironment.OBSERVATION_NAMES, SnakeEnvironment.ACTION_NAMES,
                 ImitationLearning.Settings.DEFAULT, line -> System.out.println("  " + line));

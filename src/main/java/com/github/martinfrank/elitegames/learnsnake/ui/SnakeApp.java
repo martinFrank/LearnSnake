@@ -31,6 +31,7 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
 
 /**
@@ -60,7 +61,8 @@ public final class SnakeApp extends Application {
         RULE_BASED("Rule-Based Agent"),
         Q_LEARNING_LIVE("Q-Learning (lernt live)"),
         Q_LEARNING_TRAINED("Q-Learning (trainiert)"),
-        NEURAL_NETWORK_IMITATION("Neuronales Netz (Imitation)");
+        NEURAL_NETWORK_FROM_RULE_BASED("Neuronales Netz (lernt von Rule-Based)"),
+        NEURAL_NETWORK_FROM_Q_LEARNING("Neuronales Netz (lernt von Q-Learning)");
 
         private final String label;
 
@@ -183,7 +185,10 @@ public final class SnakeApp extends Application {
             case Q_LEARNING_LIVE -> new QLearningAgent(SnakeEnvironment.STATE_ENCODER,
                     SnakeEnvironment.ACTION_COUNT, LIVE_PARAMETERS, System.nanoTime());
             case Q_LEARNING_TRAINED -> trainedQLearningAgent();
-            case NEURAL_NETWORK_IMITATION -> imitationAgent();
+            case NEURAL_NETWORK_FROM_RULE_BASED -> imitationAgent(Main.IMITATION_OF_RULE_BASED_FILE,
+                    "Rule-Based Agent", new RuleBasedSnakeAgent());
+            case NEURAL_NETWORK_FROM_Q_LEARNING -> imitationAgent(Main.IMITATION_OF_Q_LEARNING_FILE,
+                    "Q-Learning Agent", trainedQLearningAgent());
         };
         episodes = 0;
         bestScore = 0;
@@ -209,18 +214,18 @@ public final class SnakeApp extends Application {
     }
 
     /**
-     * Lädt das von {@link Main} gespeicherte Netz. Gibt es noch keines, lernt es kurz ohne Oberfläche,
-     * den Rule-Based Agent zu imitieren (dauert einige Sekunden).
+     * Lädt ein von {@link Main} gespeichertes Netz. Gibt es noch keines, lernt es kurz ohne Oberfläche,
+     * den Lehrer zu imitieren (dauert einige Sekunden).
      */
-    private static NeuralNetworkAgent imitationAgent() {
-        if (Files.exists(Main.IMITATION_NETWORK_FILE)) {
+    private static NeuralNetworkAgent imitationAgent(Path file, String teacherName, Agent teacher) {
+        if (Files.exists(file)) {
             try {
-                return new NeuralNetworkAgent(NetworkModelFile.load(Main.IMITATION_NETWORK_FILE));
+                return new NeuralNetworkAgent(NetworkModelFile.load(file));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
         }
-        return new NeuralNetworkAgent(Main.imitateRuleBasedAgent());
+        return new NeuralNetworkAgent(Main.imitate(teacherName, teacher));
     }
 
     private void newGame() {
