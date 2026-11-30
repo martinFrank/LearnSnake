@@ -1,38 +1,28 @@
 package com.github.martinfrank.elitegames.learnsnake.nn;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
 /**
- * Ein kleines neuronales Netz mit einer <b>versteckten Schicht</b>: Eingänge → n versteckte Neuronen → 1 Ausgang.
+ * Ein kleines neuronales Netz aus {@link Neuron}en, mit einer <b>versteckten Schicht</b>:
+ * Eingänge → n versteckte Neuronen → 1 Ausgabe-Neuron.
  *
  * <h2>Aufbau (Beispiel mit 2 Eingängen und 2 versteckten Neuronen)</h2>
  * <pre>
- *   x1 ─┬─ w ─►  h1 = sigmoid(w·x + b) ──┐
- *       │                                ├─ v ─►  out = sigmoid(v1·h1 + v2·h2 + c)
- *   x2 ─┴─ w ─►  h2 = sigmoid(w·x + b) ──┘
+ *   x1 ─┬──► Neuron h1 ──┐
+ *       │                ├──► Neuron out
+ *   x2 ─┴──► Neuron h2 ──┘
  * </pre>
  * Jedes versteckte Neuron ist genau so ein {@link Neuron} wie vorher und zieht seine eigene gerade Linie.
- * Das Ausgabe-Neuron bekommt nicht die rohen Eingänge, sondern die Antworten der versteckten Neuronen
- * und kombiniert sie. So entstehen Grenzen, die keine einzelne Linie ziehen kann, z.B. XOR = "OR und nicht AND".
- * <p>
- * Die Gewichte stehen bewusst in einfachen Arrays statt in {@link Neuron}-Objekten,
- * damit man jede Zeile der Backpropagation direkt im Code sieht.
- *
- * <h2>Bezeichnungen</h2>
- * <ul>
- *     <li>{@code hiddenWeights[j][i]} (w): Gewicht vom Eingang i zum versteckten Neuron j</li>
- *     <li>{@code hiddenBiases[j]} (b): Bias des versteckten Neurons j</li>
- *     <li>{@code outputWeights[j]} (v): Gewicht vom versteckten Neuron j zum Ausgang</li>
- *     <li>{@code outputBias} (c): Bias des Ausgangs</li>
- * </ul>
+ * Das Ausgabe-Neuron ist auch ein ganz normales {@link Neuron}. Es bekommt nur nicht die rohen Eingänge,
+ * sondern die Antworten der versteckten Neuronen, und kombiniert sie.
+ * So entstehen Grenzen, die keine einzelne Linie ziehen kann, z.B. XOR = "OR und nicht AND".
  */
 public final class TwoLayerNetwork {
 
-    private final double[][] hiddenWeights;
-    private final double[] hiddenBiases;
-    private final double[] outputWeights;
-    private double outputBias;
+    private final List<Neuron> hiddenLayer;
+    private final Neuron outputNeuron;
 
     /**
      * Netz mit zufälligen Startgewichten zwischen -1 und 1 und Biases 0.
@@ -42,71 +32,54 @@ public final class TwoLayerNetwork {
      * Dann hat man effektiv nur ein Neuron, und XOR ist wieder unmöglich ("Symmetrie brechen").
      */
     public TwoLayerNetwork(int inputCount, int hiddenCount, Random random) {
-        if (inputCount < 1 || hiddenCount < 1) {
-            throw new IllegalArgumentException("inputCount und hiddenCount müssen mindestens 1 sein");
+        if (hiddenCount < 1) {
+            throw new IllegalArgumentException("hiddenCount muss mindestens 1 sein");
         }
-        this.hiddenWeights = new double[hiddenCount][inputCount];
+        List<Neuron> hidden = new ArrayList<>();
         for (int j = 0; j < hiddenCount; j++) {
-            for (int i = 0; i < inputCount; i++) {
-                hiddenWeights[j][i] = random.nextDouble(-1.0, 1.0);
-            }
+            hidden.add(new Neuron(inputCount, random));
         }
-        this.hiddenBiases = new double[hiddenCount];
-        this.outputWeights = new double[hiddenCount];
-        for (int j = 0; j < hiddenCount; j++) {
-            outputWeights[j] = random.nextDouble(-1.0, 1.0);
-        }
-        this.outputBias = 0.0;
+        this.hiddenLayer = List.copyOf(hidden);
+        this.outputNeuron = new Neuron(hiddenCount, random);
     }
 
-    /** Netz mit festen Gewichten, z.B. für Tests oder um ein von Hand gebautes Netz auszuprobieren. */
-    public TwoLayerNetwork(double[][] hiddenWeights, double[] hiddenBiases, double[] outputWeights, double outputBias) {
-        int hiddenCount = hiddenWeights.length;
-        if (hiddenCount < 1 || hiddenBiases.length != hiddenCount || outputWeights.length != hiddenCount) {
-            throw new IllegalArgumentException("Für jedes versteckte Neuron braucht es Gewichte, Bias und Ausgangsgewicht");
+    /**
+     * Netz aus vorgegebenen Neuronen, z.B. für Tests oder um ein von Hand gebautes Netz auszuprobieren.
+     * Die Neuronen werden kopiert, das Training verändert also nicht die übergebenen Objekte.
+     */
+    public TwoLayerNetwork(List<Neuron> hiddenLayer, Neuron outputNeuron) {
+        if (hiddenLayer.isEmpty()) {
+            throw new IllegalArgumentException("Mindestens ein verstecktes Neuron nötig");
         }
-        int inputCount = hiddenWeights[0].length;
-        if (inputCount < 1) {
-            throw new IllegalArgumentException("Mindestens ein Eingang nötig");
-        }
-        this.hiddenWeights = new double[hiddenCount][];
-        for (int j = 0; j < hiddenCount; j++) {
-            if (hiddenWeights[j].length != inputCount) {
-                throw new IllegalArgumentException("Alle versteckten Neuronen brauchen gleich viele Gewichte");
+        int inputCount = hiddenLayer.getFirst().inputCount();
+        for (Neuron neuron : hiddenLayer) {
+            if (neuron.inputCount() != inputCount) {
+                throw new IllegalArgumentException("Alle versteckten Neuronen brauchen gleich viele Eingänge");
             }
-            this.hiddenWeights[j] = hiddenWeights[j].clone();
         }
-        this.hiddenBiases = hiddenBiases.clone();
-        this.outputWeights = outputWeights.clone();
-        this.outputBias = outputBias;
+        if (outputNeuron.inputCount() != hiddenLayer.size()) {
+            throw new IllegalArgumentException("Das Ausgabe-Neuron braucht einen Eingang pro verstecktem Neuron");
+        }
+        this.hiddenLayer = hiddenLayer.stream().map(Neuron::copy).toList();
+        this.outputNeuron = outputNeuron.copy();
     }
 
     public int inputCount() {
-        return hiddenWeights[0].length;
+        return hiddenLayer.getFirst().inputCount();
     }
 
     public int hiddenCount() {
-        return hiddenWeights.length;
+        return hiddenLayer.size();
     }
 
-    public double[][] hiddenWeights() {
-        double[][] copy = new double[hiddenWeights.length][];
-        for (int j = 0; j < hiddenWeights.length; j++) {
-            copy[j] = hiddenWeights[j].clone();
-        }
-        return copy;
+    /** Kopien der versteckten Neuronen, z.B. um ihre Gewichte anzusehen. */
+    public List<Neuron> hiddenLayer() {
+        return hiddenLayer.stream().map(Neuron::copy).toList();
     }
 
-    public double[] hiddenBiases() {
-        return hiddenBiases.clone();
-    }
-
-    public double[] outputWeights() {
-        return outputWeights.clone();
-    }
-
-    public double outputBias() {
-        return outputBias;
+    /** Kopie des Ausgabe-Neurons. */
+    public Neuron outputNeuron() {
+        return outputNeuron.copy();
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -115,30 +88,16 @@ public final class TwoLayerNetwork {
 
     /** Erste Schicht: die Ausgaben aller versteckten Neuronen, jede zwischen 0 und 1. */
     public double[] hidden(double[] input) {
-        checkInput(input);
-        double[] h = new double[hiddenWeights.length];
-        for (int j = 0; j < hiddenWeights.length; j++) {
-            double z = hiddenBiases[j];
-            for (int i = 0; i < input.length; i++) {
-                z += hiddenWeights[j][i] * input[i];
-            }
-            h[j] = Neuron.sigmoid(z);
+        double[] h = new double[hiddenLayer.size()];
+        for (int j = 0; j < h.length; j++) {
+            h[j] = hiddenLayer.get(j).output(input);
         }
         return h;
     }
 
-    /** Zweite Schicht: das Ausgabe-Neuron, das die versteckten Neuronen als Eingänge bekommt. */
-    private double outputFromHidden(double[] h) {
-        double z = outputBias;
-        for (int j = 0; j < h.length; j++) {
-            z += outputWeights[j] * h[j];
-        }
-        return Neuron.sigmoid(z);
-    }
-
-    /** Forward Pass durch beide Schichten: die Ausgabe des Netzes zwischen 0 und 1. */
+    /** Forward Pass durch beide Schichten: Die Ausgaben der ersten Schicht sind die Eingänge der zweiten. */
     public double output(double[] input) {
-        return outputFromHidden(hidden(input));
+        return outputNeuron.output(hidden(input));
     }
 
     /** Der Fehler für ein Beispiel: (output - target)². 0 = perfekt. */
@@ -163,73 +122,51 @@ public final class TwoLayerNetwork {
     /**
      * <b>Backpropagation</b>: die Ableitung des Loss nach jedem Gewicht im Netz.
      * <p>
-     * Es ist dieselbe Kettenregel wie bei {@link Neuron#gradient}, nur läuft die Kette jetzt durch zwei Schichten:
+     * Die eigentliche Rechnung steckt in {@link Neuron#backpropagate}. Das Netz muss die Neuronen nur
+     * in der richtigen Reihenfolge aufrufen, nämlich <b>rückwärts</b>, und die Schuld weiterreichen:
      * <pre>
-     *   w ──► z_h ──► h ──► z_out ──► out ──► loss
-     *                 ▲
-     *                 v
+     *   loss ──► Ausgabe-Neuron ──(Schuld pro Eingang)──► versteckte Neuronen
      * </pre>
-     *
-     * <b>Schritt 1: Ausgabe-Neuron</b>, genau wie beim einzelnen Neuron. Seine "Eingänge" sind jetzt h statt x.
-     * <pre>
-     *   δ_out    = dLoss/dz_out = 2·(out - target) · out·(1 - out)
-     *   dLoss/dv_j = δ_out · h_j
-     *   dLoss/dc   = δ_out
-     * </pre>
-     *
-     * <b>Schritt 2: versteckte Neuronen.</b> Sie haben kein eigenes Target. Ihr Fehlersignal kommt vom Ausgang,
-     * rückwärts über das Gewicht v_j: Wer stark auf den Ausgang wirkt, bekommt viel von der Schuld.
-     * <pre>
-     *   δ_h_j       = dLoss/dz_h_j = δ_out · v_j · h_j·(1 - h_j)
-     *   dLoss/dw_ji = δ_h_j · x_i
-     *   dLoss/db_j  = δ_h_j
-     * </pre>
+     * <b>Schritt 1, Ausgabe-Neuron:</b> bekommt {@code dLoss/dOutput = 2·(out - target)} direkt aus dem Loss.
+     * Es berechnet seine Gewichts-Gradienten und für jeden seiner Eingänge h_j, wie viel Schuld dieser trägt:
+     * {@code dLoss/dh_j = δ_out · v_j}.
+     * <p>
+     * <b>Schritt 2, versteckte Neuronen:</b> Sie haben kein eigenes Target. Stattdessen bekommt Neuron j
+     * genau diese Schuld {@code dLoss/dh_j} als sein {@code dLoss/dOutput}. Ab da rechnet es exakt
+     * wie das Ausgabe-Neuron.
+     * <p>
      * Bei einem tieferen Netz würde sich Schritt 2 für jede weitere Schicht wiederholen.
      * Der Fehler "propagiert" also rückwärts durch das Netz, daher der Name.
      */
     public Gradient gradient(double[] input, double target) {
-        // Forward Pass, Zwischenergebnisse merken: Backprop braucht h und out
         double[] h = hidden(input);
-        double out = outputFromHidden(h);
+        double out = outputNeuron.output(h);
 
-        // Schritt 1: Ausgabe-Neuron
-        double deltaOut = 2.0 * (out - target) * out * (1.0 - out);
-        double[] outputWeightGradients = new double[h.length];
-        for (int j = 0; j < h.length; j++) {
-            outputWeightGradients[j] = deltaOut * h[j];
+        // Schritt 1: Ausgabe-Neuron, die Schuld kommt direkt aus dem Loss
+        Neuron.Gradient outputGradient = outputNeuron.backpropagate(h, 2.0 * (out - target));
+
+        // Schritt 2: versteckte Neuronen, die Schuld kommt vom Ausgabe-Neuron
+        List<Neuron.Gradient> hiddenGradients = new ArrayList<>();
+        for (int j = 0; j < hiddenLayer.size(); j++) {
+            double dLossDh = outputGradient.inputs()[j];
+            hiddenGradients.add(hiddenLayer.get(j).backpropagate(input, dLossDh));
         }
-        double outputBiasGradient = deltaOut;
-
-        // Schritt 2: versteckte Neuronen, Fehler rückwärts über v_j verteilen
-        double[][] hiddenWeightGradients = new double[h.length][input.length];
-        double[] hiddenBiasGradients = new double[h.length];
-        for (int j = 0; j < h.length; j++) {
-            double deltaHidden = deltaOut * outputWeights[j] * h[j] * (1.0 - h[j]);
-            for (int i = 0; i < input.length; i++) {
-                hiddenWeightGradients[j][i] = deltaHidden * input[i];
-            }
-            hiddenBiasGradients[j] = deltaHidden;
-        }
-
-        return new Gradient(hiddenWeightGradients, hiddenBiasGradients, outputWeightGradients, outputBiasGradient);
+        return new Gradient(List.copyOf(hiddenGradients), outputGradient);
     }
 
-    /** Ein Schritt Gradientenabstieg für alle Gewichte beider Schichten gleichzeitig. */
+    /** Ein Schritt Gradientenabstieg: Jedes Neuron verschiebt seine Gewichte gegen seinen Gradienten. */
     public void apply(Gradient gradient, double learningRate) {
-        for (int j = 0; j < hiddenWeights.length; j++) {
-            for (int i = 0; i < hiddenWeights[j].length; i++) {
-                hiddenWeights[j][i] -= learningRate * gradient.hiddenWeights()[j][i];
-            }
-            hiddenBiases[j] -= learningRate * gradient.hiddenBiases()[j];
-            outputWeights[j] -= learningRate * gradient.outputWeights()[j];
+        for (int j = 0; j < hiddenLayer.size(); j++) {
+            hiddenLayer.get(j).apply(gradient.hidden().get(j), learningRate);
         }
-        outputBias -= learningRate * gradient.outputBias();
+        outputNeuron.apply(gradient.output(), learningRate);
     }
 
     /** Lernt aus einem einzelnen Beispiel. */
     public void train(double[] input, double target, double learningRate) {
         // Wichtig: Gradient zuerst komplett berechnen, dann anwenden.
-        // Würde man v_j schon ändern, bevor δ_h_j berechnet ist, wäre der Gradient falsch.
+        // Würde das Ausgabe-Neuron seine Gewichte schon ändern, bevor die Schuld an die
+        // versteckten Neuronen verteilt ist, wäre deren Gradient falsch.
         apply(gradient(input, target), learningRate);
     }
 
@@ -257,14 +194,7 @@ public final class TwoLayerNetwork {
         return (double) correct / examples.size();
     }
 
-    private void checkInput(double[] input) {
-        if (input.length != inputCount()) {
-            throw new IllegalArgumentException(
-                    "Erwartet " + inputCount() + " Eingänge, bekommen " + input.length);
-        }
-    }
-
-    /** Die Ableitungen des Loss nach jedem Gewicht und Bias, gleich aufgebaut wie das Netz selbst. */
-    public record Gradient(double[][] hiddenWeights, double[] hiddenBiases, double[] outputWeights, double outputBias) {
+    /** Die Gradienten aller Neuronen, gleich aufgebaut wie das Netz selbst. */
+    public record Gradient(List<Neuron.Gradient> hidden, Neuron.Gradient output) {
     }
 }

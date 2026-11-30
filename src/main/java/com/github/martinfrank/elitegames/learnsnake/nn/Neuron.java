@@ -114,20 +114,49 @@ public final class Neuron {
      *   dLoss/dw = dLoss/dOutput · dOutput/dz · dz/dw
      *            = 2·(output - target) · output·(1 - output) · x
      * </pre>
-     * Genau das ist später <b>Backpropagation</b>: die Kettenregel, angewandt über mehrere Schichten.
+     * Genau das ist <b>Backpropagation</b>: die Kettenregel, angewandt über mehrere Schichten
+     * (siehe {@link #backpropagate} und {@link TwoLayerNetwork}).
      */
     public Gradient gradient(double[] input, double target) {
-        double output = output(input);
+        double dLossDOutput = 2.0 * (output(input) - target);
+        return backpropagate(input, dLossDOutput);
+    }
 
-        double dLossDOutput = 2.0 * (output - target);
+    /**
+     * Der Kern von Backpropagation, aus Sicht eines einzelnen Neurons.
+     * <p>
+     * Das Neuron muss nicht wissen, ob es der Ausgang des Netzes ist oder irgendwo versteckt sitzt.
+     * Es braucht nur eine Zahl von "weiter hinten": {@code dLoss/dOutput}, also wie stark sich der Loss ändert,
+     * wenn sich seine eigene Ausgabe ändert.
+     * <ul>
+     *     <li>Beim <b>Ausgabe-Neuron</b> kommt diese Zahl direkt aus dem Loss: {@code 2·(output - target)}.</li>
+     *     <li>Bei einem <b>versteckten Neuron</b> kommt sie vom Neuron dahinter, das seine Schuld
+     *         über {@link Gradient#inputs()} zurückgibt.</li>
+     * </ul>
+     * Daraus rechnet das Neuron drei Dinge aus:
+     * <pre>
+     *   dLoss/dz   = dLoss/dOutput · output·(1 - output)     ("δ", das Fehlersignal des Neurons)
+     *   dLoss/dw_i = δ · x_i                                 → damit lernt es selbst
+     *   dLoss/db   = δ
+     *   dLoss/dx_i = δ · w_i                                 → das gibt es an seine Eingänge zurück
+     * </pre>
+     * Die letzte Zeile ist neu gegenüber {@link #gradient}: Wer mit großem Gewicht an einem Eingang hängt,
+     * gibt diesem Eingang viel von der Schuld zurück.
+     *
+     * @param dLossDOutput wie stark sich der Loss ändert, wenn sich die Ausgabe dieses Neurons ändert
+     */
+    public Gradient backpropagate(double[] input, double dLossDOutput) {
+        double output = output(input);
         double dOutputDz = output * (1.0 - output);   // Ableitung der Sigmoid-Funktion
         double dLossDz = dLossDOutput * dOutputDz;
 
         double[] weightGradients = new double[weights.length];
+        double[] inputGradients = new double[weights.length];
         for (int i = 0; i < weights.length; i++) {
             weightGradients[i] = dLossDz * input[i];    // dz/dw_i = x_i
+            inputGradients[i] = dLossDz * weights[i];   // dz/dx_i = w_i
         }
-        return new Gradient(weightGradients, dLossDz);  // dz/db = 1
+        return new Gradient(weightGradients, dLossDz, inputGradients);  // dz/db = 1
     }
 
     /**
@@ -179,7 +208,19 @@ public final class Neuron {
         }
     }
 
-    /** Die Ableitungen des Loss nach jedem Gewicht und nach dem Bias. */
-    public record Gradient(double[] weights, double bias) {
+    /**
+     * Die Ableitungen des Loss.
+     *
+     * @param weights nach jedem Gewicht (zum Lernen)
+     * @param bias    nach dem Bias (zum Lernen), gleichzeitig das Fehlersignal δ = dLoss/dz des Neurons
+     * @param inputs  nach jedem Eingang: die Schuld, die an die Eingänge zurückgegeben wird
+     *                (bei einem versteckten Neuron davor ist das dessen dLoss/dOutput)
+     */
+    public record Gradient(double[] weights, double bias, double[] inputs) {
+    }
+
+    /** Eine unabhängige Kopie mit denselben Gewichten. */
+    public Neuron copy() {
+        return new Neuron(weights, bias);
     }
 }

@@ -50,6 +50,24 @@ dLoss/db_j  = δ_h_j
 Bei mehr Schichten wiederholt sich Schritt 2 einfach für jede weitere Schicht. Wichtig: **erst alle Gradienten
 berechnen, dann anwenden.** Sonst wird δ_h mit einem schon veränderten v berechnet.
 
+### Backprop aus Sicht eines einzelnen Neurons
+
+Das Netz besteht aus ganz normalen `Neuron`-Objekten. Ein Neuron muss nicht wissen, ob es versteckt ist oder
+der Ausgang. Für `Neuron.backpropagate(input, dLoss/dOutput)` braucht es nur eine Zahl von „weiter hinten“:
+Wie stark ändert sich der Loss, wenn sich meine Ausgabe ändert?
+
+```
+δ          = dLoss/dOutput · output·(1 − output)
+dLoss/dw_i = δ · x_i     → damit lernt das Neuron selbst
+dLoss/db   = δ
+dLoss/dx_i = δ · w_i     → diese Schuld gibt es an seine Eingänge zurück
+```
+
+- Beim Ausgabe-Neuron kommt `dLoss/dOutput = 2·(out − target)` direkt aus dem Loss.
+- Ein verstecktes Neuron j bekommt `dLoss/dh_j` aus dem Gradienten des Ausgabe-Neurons (`inputs()[j]`).
+
+Das Netz ruft die Neuronen also nur **rückwärts** auf und reicht die Schuld weiter.
+
 ## Ergebnisse (`XorDemo`, Lernrate 1.0, 10'000 Epochen)
 
 **Seed 42, 2 versteckte Neuronen:** Loss 0.2665 → 0.0001, Genauigkeit 100 %.
@@ -101,7 +119,8 @@ identische Gradienten und bleiben für immer identisch, das Netz hat effektiv nu
 
 ## Code
 
-- `src/main/java/.../nn/TwoLayerNetwork.java`: Forward Pass, Backpropagation, Gradientenabstieg (ausführlich kommentiert)
+- `src/main/java/.../nn/Neuron.java`: neu `backpropagate(input, dLossDOutput)`, der Gradient enthält jetzt auch `inputs()`
+- `src/main/java/.../nn/TwoLayerNetwork.java`: eine Liste versteckter `Neuron`s plus ein Ausgabe-`Neuron`; Forward Pass, Backpropagation, Gradientenabstieg
 - `src/main/java/.../nn/XorDemo.java`: Demo mit den vier Experimenten oben, in IntelliJ starten
 - `src/test/java/.../nn/TwoLayerNetworkTest.java`: u.a. `backpropagationMatchesNumericalDerivative`
   (Gradient-Check für **jedes** Gewicht beider Schichten), `learnsXor`, `singleHiddenNeuronCannotLearnXor`,

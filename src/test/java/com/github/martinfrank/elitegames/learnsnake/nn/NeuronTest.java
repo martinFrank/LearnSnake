@@ -67,6 +67,29 @@ class NeuronTest {
         assertEquals(numericalBias, gradient.bias(), 1e-8, "Bias");
     }
 
+    /**
+     * Die Schuld, die ein Neuron an seine Eingänge zurückgibt ({@code dLoss/dx}), muss ebenfalls stimmen.
+     * Davon hängt in einem Netz der Gradient jedes Neurons weiter vorne ab.
+     */
+    @Test
+    void inputGradientMatchesNumericalDerivative() {
+        Neuron neuron = new Neuron(new double[]{0.7, -1.3}, 0.2);
+        double[] input = {1.0, 0.5};
+        double target = 1.0;
+        double eps = 1e-6;
+
+        Neuron.Gradient gradient = neuron.gradient(input, target);
+
+        for (int i = 0; i < input.length; i++) {
+            double[] plus = input.clone();
+            plus[i] += eps;
+            double[] minus = input.clone();
+            minus[i] -= eps;
+            double numerical = (neuron.loss(plus, target) - neuron.loss(minus, target)) / (2 * eps);
+            assertEquals(numerical, gradient.inputs()[i], 1e-8, "Eingang " + i);
+        }
+    }
+
     @Test
     void oneTrainingStepReducesLoss() {
         Neuron neuron = new Neuron(new double[]{0.7, -1.3}, 0.2);
