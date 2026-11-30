@@ -2,6 +2,7 @@ package com.github.martinfrank.elitegames.learnsnake.ui;
 
 import com.github.martinfrank.elitegames.learnsnake.Main;
 import com.github.martinfrank.elitegames.learnsnake.agent.Agent;
+import com.github.martinfrank.elitegames.learnsnake.agent.NeuralNetworkAgent;
 import com.github.martinfrank.elitegames.learnsnake.agent.QLearningAgent;
 import com.github.martinfrank.elitegames.learnsnake.agent.QLearningParameters;
 import com.github.martinfrank.elitegames.learnsnake.agent.QTable;
@@ -10,6 +11,7 @@ import com.github.martinfrank.elitegames.learnsnake.agent.RuleBasedSnakeAgent;
 import com.github.martinfrank.elitegames.learnsnake.environment.StepResult;
 import com.github.martinfrank.elitegames.learnsnake.game.snake.Direction;
 import com.github.martinfrank.elitegames.learnsnake.game.snake.SnakeEnvironment;
+import com.github.martinfrank.elitegames.learnsnake.neuralnetwork.NetworkModelFile;
 import com.github.martinfrank.elitegames.learnsnake.training.Trainer;
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
@@ -26,6 +28,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.Locale;
 
@@ -55,7 +59,8 @@ public final class SnakeApp extends Application {
         RANDOM("Random Agent"),
         RULE_BASED("Rule-Based Agent"),
         Q_LEARNING_LIVE("Q-Learning (lernt live)"),
-        Q_LEARNING_TRAINED("Q-Learning (trainiert)");
+        Q_LEARNING_TRAINED("Q-Learning (trainiert)"),
+        NEURAL_NETWORK_IMITATION("Neuronales Netz (Imitation)");
 
         private final String label;
 
@@ -178,6 +183,7 @@ public final class SnakeApp extends Application {
             case Q_LEARNING_LIVE -> new QLearningAgent(SnakeEnvironment.STATE_ENCODER,
                     SnakeEnvironment.ACTION_COUNT, LIVE_PARAMETERS, System.nanoTime());
             case Q_LEARNING_TRAINED -> trainedQLearningAgent();
+            case NEURAL_NETWORK_IMITATION -> imitationAgent();
         };
         episodes = 0;
         bestScore = 0;
@@ -200,6 +206,21 @@ public final class SnakeApp extends Application {
         }
         agent.setTraining(false);
         return agent;
+    }
+
+    /**
+     * Lädt das von {@link Main} gespeicherte Netz. Gibt es noch keines, lernt es kurz ohne Oberfläche,
+     * den Rule-Based Agent zu imitieren (dauert einige Sekunden).
+     */
+    private static NeuralNetworkAgent imitationAgent() {
+        if (Files.exists(Main.IMITATION_NETWORK_FILE)) {
+            try {
+                return new NeuralNetworkAgent(NetworkModelFile.load(Main.IMITATION_NETWORK_FILE));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return new NeuralNetworkAgent(Main.imitateRuleBasedAgent());
     }
 
     private void newGame() {

@@ -393,6 +393,6 @@ Ausgabe-Neuron bekommt seinen eigenen Teil.
 Das allgemeine Netz ist fertig (siehe „Umsetzung“). Die Optimierung mit `compile()` → `CompiledNetwork` und
 Gewichtsmatrizen kommt nur, wenn eine Messung zeigt, dass das Training zu langsam ist.
 
-Jetzt **Imitation Learning**: Das Netz bekommt die 11 Snake-Merkmale als Eingabe und lernt, dieselbe Aktion
+Jetzt **Imitation Learning** (umgesetzt, siehe Lernnotiz 03): Das Netz bekommt die 11 Snake-Merkmale als Eingabe und lernt, dieselbe Aktion
 zu wählen wie der Rule-Based Agent. Das trainierte Netz wird gespeichert und kann später gegen die anderen
 Agenten antreten.

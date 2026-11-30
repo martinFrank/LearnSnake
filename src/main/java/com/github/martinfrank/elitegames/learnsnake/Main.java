@@ -1,18 +1,25 @@
 package com.github.martinfrank.elitegames.learnsnake;
 
 import com.github.martinfrank.elitegames.learnsnake.agent.Agent;
+import com.github.martinfrank.elitegames.learnsnake.agent.NeuralNetworkAgent;
 import com.github.martinfrank.elitegames.learnsnake.agent.QLearningAgent;
 import com.github.martinfrank.elitegames.learnsnake.agent.QLearningParameters;
 import com.github.martinfrank.elitegames.learnsnake.agent.QTable;
 import com.github.martinfrank.elitegames.learnsnake.agent.RandomAgent;
 import com.github.martinfrank.elitegames.learnsnake.agent.RuleBasedSnakeAgent;
 import com.github.martinfrank.elitegames.learnsnake.game.snake.SnakeEnvironment;
+import com.github.martinfrank.elitegames.learnsnake.neuralnetwork.NetworkModel;
+import com.github.martinfrank.elitegames.learnsnake.neuralnetwork.NetworkModelFile;
+import com.github.martinfrank.elitegames.learnsnake.neuralnetwork.TrainingExample;
 import com.github.martinfrank.elitegames.learnsnake.training.CsvWriter;
 import com.github.martinfrank.elitegames.learnsnake.training.EpisodeLog;
+import com.github.martinfrank.elitegames.learnsnake.training.ImitationLearning;
 import com.github.martinfrank.elitegames.learnsnake.training.Metrics;
 import com.github.martinfrank.elitegames.learnsnake.training.Trainer;
 import com.github.martinfrank.elitegames.learnsnake.training.TrainingStatistics;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
@@ -23,6 +30,7 @@ import java.util.Map;
  * Vergleicht die Agenten auf Snake:
  * <ol>
  *     <li>Random und Rule-Based als Vergleichslinien</li>
+ *     <li>Ein neuronales Netz lernt per Imitation, wie der Rule-Based Agent zu spielen, und wird gespeichert</li>
  *     <li>Q-Learning trainieren, dabei regelmäßig ohne Zufall auswerten</li>
  *     <li>Q-Learning ohne Zufall und ohne Weiterlernen auswerten</li>
  *     <li>Die wichtigsten Zeilen der Q-Table zeigen und die Tabelle speichern</li>
@@ -32,6 +40,7 @@ import java.util.Map;
 public final class Main {
 
     public static final Path Q_TABLE_FILE = Path.of("models", "snake-qtable.csv");
+    public static final Path IMITATION_NETWORK_FILE = Path.of("models", "snake-imitation.json");
     public static final Path RESULTS_DIR = Path.of("results");
 
     private static final int WIDTH = 10;
@@ -48,9 +57,16 @@ public final class Main {
     /** Anderer Seed für die Auswertung: Der Agent soll auf Spielen getestet werden, die er nicht trainiert hat. */
     private static final long EVALUATION_SEED = 4242L;
 
-    static void main() {
+    static void main() throws IOException {
         evaluate("Random Agent", "random", new RandomAgent(SnakeEnvironment.ACTION_COUNT, SEED));
         evaluate("Rule-Based Agent", "rule-based", new RuleBasedSnakeAgent());
+
+        NetworkModel imitation = imitateRuleBasedAgent();
+        evaluate("Neuronales Netz (Imitation des Rule-Based Agent)", "imitation", new NeuralNetworkAgent(imitation));
+        Files.createDirectories(IMITATION_NETWORK_FILE.getParent());
+        NetworkModelFile.save(imitation, IMITATION_NETWORK_FILE);
+        System.out.println("Netz gespeichert: " + IMITATION_NETWORK_FILE.toAbsolutePath());
+        System.out.println();
 
         QLearningAgent qAgent = train();
         qAgent.setTraining(false);
@@ -60,6 +76,35 @@ public final class Main {
         qAgent.table().save(Q_TABLE_FILE);
         System.out.println("Q-Table gespeichert: " + Q_TABLE_FILE.toAbsolutePath());
         System.out.println("Messwerte gespeichert: " + RESULTS_DIR.toAbsolutePath() + " (Diagramm: startChart.bat)");
+    }
+
+    /**
+     * Imitation Learning: Der Rule-Based Agent spielt vor, ein neuronales Netz lernt, dieselben Aktionen zu wählen.
+     * Danach werden die Situationen gezeigt, in denen das Netz noch anders entscheidet als sein Lehrer.
+     */
+    public static NetworkModel imitateRuleBasedAgent() {
+        System.out.printf("Imitation Learning auf %dx%d: %s%n", WIDTH, HEIGHT, ImitationLearning.Settings.DEFAULT);
+        Agent teacher = new RuleBasedSnakeAgent();
+        NetworkModel network = ImitationLearning.imitate(teacher, seed -> new SnakeEnvironment(WIDTH, HEIGHT, seed),
+                SnakeEnvironment.OBSERVATION_NAMES, SnakeEnvironment.ACTION_NAMES,
+                ImitationLearning.Settings.DEFAULT, line -> System.out.println("  " + line));
+
+        List<TrainingExample> check = ImitationLearning.recordDemonstrations(teacher,
+                new SnakeEnvironment(WIDTH, HEIGHT, EVALUATION_SEED), SnakeEnvironment.ACTION_COUNT, 100);
+        List<ImitationLearning.Disagreement> disagreements = ImitationLearning.disagreements(network, check);
+        System.out.printf("Situationen, in denen das Netz anders entscheidet als der Lehrer"
+                + " (geprüft an %d Zügen aus neuen Spielen): %d%n", check.size(), disagreements.size());
+        for (ImitationLearning.Disagreement disagreement : disagreements) {
+            double[] output = disagreement.networkOutput();
+            System.out.printf(Locale.ROOT, "  %3dx  %-50s Lehrer: %-9s Netz: %-9s (Ausgaben %.2f / %.2f / %.2f)%n",
+                    disagreement.occurrences(), SnakeEnvironment.describe(disagreement.observation()),
+                    SnakeEnvironment.actionName(disagreement.teacherAction()),
+                    SnakeEnvironment.actionName(disagreement.networkAction()),
+                    output[SnakeEnvironment.ACTION_STRAIGHT], output[SnakeEnvironment.ACTION_LEFT],
+                    output[SnakeEnvironment.ACTION_RIGHT]);
+        }
+        System.out.println();
+        return network;
     }
 
     private static QLearningAgent train() {

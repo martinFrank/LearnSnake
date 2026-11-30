@@ -2,6 +2,7 @@ package com.github.martinfrank.elitegames.learnsnake.neuralnetwork;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -95,30 +96,53 @@ public final class NetworkModel {
         if (layerSizes.length < 2) {
             throw new IllegalArgumentException("Mindestens eine Eingabe- und eine Ausgabeschicht nötig");
         }
+        int inputCount = layerSizes[0];
+        int outputCount = layerSizes[layerSizes.length - 1];
+        List<String> inputNames = new ArrayList<>();
+        for (int i = 1; i <= inputCount; i++) {
+            inputNames.add("x" + i);
+        }
+        List<String> outputNames = new ArrayList<>();
+        for (int k = 1; k <= outputCount; k++) {
+            outputNames.add(outputCount == 1 ? "out" : "out" + k);
+        }
+        int[] hiddenLayerSizes = Arrays.copyOfRange(layerSizes, 1, layerSizes.length - 1);
+        return layered(random, inputNames, outputNames, hiddenLayerSizes);
+    }
+
+    /**
+     * Wie {@link #layered(Random, int...)}, aber mit eigenen Namen für Ein- und Ausgänge, z.B. bei Snake
+     * {@code danger_straight, …, food_left} und {@code straight, left, right}. Dann liest sich jede Verbindung
+     * von selbst: "food_left → h3".
+     *
+     * @param hiddenLayerSizes Anzahl Neuronen pro versteckter Schicht, z.B. {@code 16} oder {@code 8, 8}
+     */
+    public static NetworkModel layered(Random random, List<String> inputNames, List<String> outputNames,
+                                       int... hiddenLayerSizes) {
+        if (inputNames.isEmpty() || outputNames.isEmpty()) {
+            throw new IllegalArgumentException("Mindestens ein Eingang und ein Ausgang nötig");
+        }
         Builder builder = builder(random);
-        int hiddenLayers = layerSizes.length - 2;
         List<List<String>> layers = new ArrayList<>();
-        for (int layer = 0; layer < layerSizes.length; layer++) {
-            if (layerSizes[layer] < 1) {
+
+        inputNames.forEach(builder::input);
+        layers.add(inputNames);
+        for (int layer = 1; layer <= hiddenLayerSizes.length; layer++) {
+            int size = hiddenLayerSizes[layer - 1];
+            if (size < 1) {
                 throw new IllegalArgumentException("Jede Schicht braucht mindestens ein Neuron");
             }
             List<String> names = new ArrayList<>();
-            for (int j = 1; j <= layerSizes[layer]; j++) {
-                String name;
-                if (layer == 0) {
-                    name = "x" + j;
-                    builder.input(name);
-                } else if (layer == layerSizes.length - 1) {
-                    name = layerSizes[layer] == 1 ? "out" : "out" + j;
-                    builder.output(name);
-                } else {
-                    name = hiddenLayers == 1 ? "h" + j : "h" + layer + "_" + j;
-                    builder.hidden(name);
-                }
+            for (int j = 1; j <= size; j++) {
+                String name = hiddenLayerSizes.length == 1 ? "h" + j : "h" + layer + "_" + j;
+                builder.hidden(name);
                 names.add(name);
             }
             layers.add(names);
         }
+        outputNames.forEach(builder::output);
+        layers.add(outputNames);
+
         for (int layer = 1; layer < layers.size(); layer++) {
             for (String to : layers.get(layer)) {
                 for (String from : layers.get(layer - 1)) {
@@ -385,6 +409,22 @@ public final class NetworkModel {
             train(example, learningRate);
         }
         return loss(examples);
+    }
+
+    /**
+     * Eine Epoche in <b>zufälliger Reihenfolge</b>.
+     * <p>
+     * Bei wenigen Beispielen wie XOR ist die Reihenfolge egal. Kommen die Beispiele aber aus echten Spielen,
+     * folgen lange Strecken ähnlicher Situationen aufeinander (z.B. viele Schritte geradeaus). Das Netz würde
+     * dann immer in Richtung "das, was gerade dran war" geschoben und das Frühere wieder vergessen.
+     * Gemischt zieht jeder Schritt in eine andere Richtung, und im Mittel lernt das Netz alles gleichzeitig.
+     *
+     * @return der mittlere Loss nach der Epoche
+     */
+    public double trainEpoch(List<TrainingExample> examples, double learningRate, Random random) {
+        List<TrainingExample> shuffled = new ArrayList<>(examples);
+        Collections.shuffle(shuffled, random);
+        return trainEpoch(shuffled, learningRate);
     }
 
     private void checkTargets(double[] targets) {

@@ -4,6 +4,8 @@ import com.github.martinfrank.elitegames.learnsnake.environment.BinaryStateEncod
 import com.github.martinfrank.elitegames.learnsnake.environment.Environment;
 import com.github.martinfrank.elitegames.learnsnake.environment.StepResult;
 
+import java.util.List;
+
 /**
  * Macht {@link SnakeGame} für Agenten spielbar.
  *
@@ -41,6 +43,19 @@ public final class SnakeEnvironment implements Environment {
     public static final int FOOD_DOWN = 9;
     public static final int FOOD_LEFT = 10;
     public static final int OBSERVATION_SIZE = 11;
+
+    /**
+     * Ein Name pro Merkmal, in der Reihenfolge der Observation, z.B. für die Eingangs-Neuronen eines Netzes.
+     * Ohne Leerzeichen, damit sie auch als Bezeichner taugen.
+     */
+    public static final List<String> OBSERVATION_NAMES = List.of(
+            "danger_straight", "danger_left", "danger_right",                   // DANGER_STRAIGHT .. DANGER_RIGHT
+            "moving_up", "moving_right", "moving_down", "moving_left",          // DIRECTION_UP .. DIRECTION_LEFT
+            "food_up", "food_right", "food_down", "food_left");                 // FOOD_UP .. FOOD_LEFT
+
+    /** Ein Name pro Aktion, in der Reihenfolge der Aktionsnummern, z.B. für die Ausgabe-Neuronen eines Netzes. */
+    public static final List<String> ACTION_NAMES = List.of(
+            "straight", "left", "right");                                      // ACTION_STRAIGHT .. ACTION_RIGHT
 
     /**
      * Für tabellarische Agenten (Q-Learning): Alle Merkmale sind Ja/Nein-Werte, also wird jedes zu einem Bit.
