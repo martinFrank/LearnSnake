@@ -14,6 +14,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <junit.version>6.1.3</junit.version>
     <javafx.version>25.0.5</javafx.version>
+    <jackson.version>3.2.3</jackson.version>
   </properties>
 
   <dependencyManagement>
@@ -33,6 +34,12 @@
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-controls</artifactId>
       <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <!-- Speichern und Laden von neuronalen Netzen als JSON -->
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

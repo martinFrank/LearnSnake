@@ -68,10 +68,16 @@ keine Linie trennt sie (sie sind nicht *linear separierbar*). Das liegt an der S
 
 ## Code
 
-- `src/main/java/.../nn/Neuron.java`: Forward Pass, Loss, Gradient, Gradientenabstieg (ausführlich kommentiert)
-- `src/main/java/.../nn/LogicGates.java`: Trainingsdaten AND / OR / XOR
-- `src/main/java/.../nn/NeuronDemo.java`: Demo, in IntelliJ starten
-- `src/test/java/.../nn/NeuronTest.java`: u.a. `gradientMatchesNumericalDerivative` (Gradient-Check), `cannotLearnXor`
+Ursprünglich gab es dafür eine eigene Klasse `Neuron` mit einem Gewichts-Array, nachzulesen in Commit
+`c090eff`. Heute ist ein einzelnes Neuron einfach das kleinste Netz aus dem allgemeinen Netz
+(siehe Lernnotiz 02, „Umsetzung“): zwei Eingänge, direkt mit einem Ausgang verbunden,
+`NetworkModel.layered(random, 2, 1)`. Die Ergebnisse oben sind damit Zahl für Zahl gleich.
+
+- `src/main/java/.../neuralnetwork/NetworkModel.java`: Forward Pass, Loss, Gradient, Gradientenabstieg (ausführlich kommentiert)
+- `src/main/java/.../neuralnetwork/LogicGates.java`: Trainingsdaten AND / OR / XOR
+- `src/main/java/.../neuralnetwork/NeuronDemo.java`: Demo, in IntelliJ starten
+- `src/test/java/.../neuralnetwork/SingleNeuronTest.java`: `learnsAnd`, `learnsOr`, `cannotLearnXor`
+- Der Gradient-Check steht in `NetworkModelTest.backpropagationMatchesNumericalDerivative`
 
 ## Zum Selbst-Ausprobieren
 

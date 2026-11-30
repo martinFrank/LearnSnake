@@ -1,4 +1,4 @@
-package com.github.martinfrank.elitegames.learnsnake.nn;
+package com.github.martinfrank.elitegames.learnsnake.neuralnetwork;
 
 import java.util.List;
 import java.util.Locale;
@@ -6,8 +6,15 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Trainiert ein einzelnes Neuron auf AND, OR und XOR und zeigt, wie der Loss sinkt
+ * Lernnotiz 01: Trainiert ein <b>einzelnes Neuron</b> auf AND, OR und XOR und zeigt, wie der Loss sinkt
  * und was das Neuron am Ende gelernt hat.
+ * <pre>
+ *   x1 ──w1──┐
+ *            ├──►  out = sigmoid(w1·x1 + w2·x2 + b)
+ *   x2 ──w2──┘
+ * </pre>
+ * Ein einzelnes Neuron ist das kleinste mögliche Netz: zwei Eingänge, direkt verbunden mit einem Ausgang,
+ * also {@code NetworkModel.layered(random, 2, 1)}.
  */
 public final class NeuronDemo {
 
@@ -22,9 +29,9 @@ public final class NeuronDemo {
         run("XOR", LogicGates.XOR);
     }
 
-    private static void run(String name, List<Example> examples) {
+    private static void run(String name, List<TrainingExample> examples) {
         System.out.println("=== " + name + " ===");
-        Neuron neuron = new Neuron(2, new Random(SEED));
+        NetworkModel neuron = NetworkModel.layered(new Random(SEED), 2, 1);
 
         System.out.printf(Locale.ROOT, "Epoche %6d: Loss %.4f%n", 0, neuron.loss(examples));
         for (int epoch = 1; epoch <= EPOCHS; epoch++) {
@@ -35,13 +42,15 @@ public final class NeuronDemo {
         }
 
         System.out.println("Ergebnis:");
-        for (Example example : examples) {
+        for (TrainingExample example : examples) {
             double[] x = example.input();
             System.out.printf(Locale.ROOT, "  %.0f %.0f  ->  %.3f   (richtig: %.0f)%n",
-                    x[0], x[1], neuron.output(x), example.target());
+                    x[0], x[1], neuron.output(x)[0], example.targets()[0]);
         }
-        double[] w = neuron.weights();
-        System.out.printf(Locale.ROOT, "Gelernt: w1 = %.2f, w2 = %.2f, b = %.2f%n", w[0], w[1], neuron.bias());
+        System.out.printf(Locale.ROOT, "Gelernt: w1 = %.2f, w2 = %.2f, b = %.2f%n",
+                neuron.connection("x1", "out").weight(),
+                neuron.connection("x2", "out").weight(),
+                neuron.neuron("out").bias());
         System.out.printf(Locale.ROOT, "Genauigkeit: %.0f %%%n%n", 100 * neuron.accuracy(examples));
     }
 
